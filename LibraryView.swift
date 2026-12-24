@@ -1,103 +1,148 @@
 import SwiftUI
-import AVKit
-import UniformTypeIdentifiers
-
-struct MediaItem: Identifiable, Codable {
-    let id: UUID
-    let name: String
-    let filename: String
-}
-
-@MainActor
-final class MediaLibrary: ObservableObject {
-    @Published var items: [MediaItem] = []
-    @Published var selectedURL: URL?
-    private let folder: URL
-
-    init() {
-        let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        folder = base.appendingPathComponent("Media", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        reload()
-    }
-
-    func reload() {
-        let urls = (try? FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: nil
-        )) ?? []
-        items = urls.filter { ["mp4", "mov", "m4v", "mp3", "m4a", "wav"].contains($0.pathExtension.lowercased()) }
-            .map { MediaItem(id: UUID(), name: $0.deletingPathExtension().lastPathComponent, filename: $0.lastPathComponent) }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-    }
-
-    func importFiles(_ urls: [URL]) {
-        for source in urls {
-            let access = source.startAccessingSecurityScopedResource()
-            defer { if access { source.stopAccessingSecurityScopedResource() } }
-            let destination = folder.appendingPathComponent(source.lastPathComponent)
-            let stem = destination.deletingPathExtension().lastPathComponent
-            let ext = destination.pathExtension
-            var target = destination
-            var n = 2
-            while FileManager.default.fileExists(atPath: target.path) {
-                target = folder.appendingPathComponent("\(stem)-\(n).\(ext)")
-                n += 1
-            }
-            try? FileManager.default.copyItem(at: source, to: target)
-        }
-        reload()
-    }
-
-    func play(_ item: MediaItem) {
-        selectedURL = folder.appendingPathComponent(item.filename)
-    }
-}
+import UIKit
 
 struct LibraryView: View {
-    @StateObject private var library = MediaLibrary()
-    @State private var importing = false
+    @State private var usernames: [String] = []
+    @State private var length = 4
+    @State private var amount = 30
+    @State private var copied = ""
+
+    private let chars = Array("abcdefghijklmnopqrstuvwxyz0123456789_.")
+
+    private func generate() {
+        var results = Set<String>()
+
+        while results.count < amount {
+            let name = String((0..<length).map { _ in
+                chars.randomElement()!
+            })
+
+            if !name.hasSuffix(".") {
+                results.insert(name)
+            }
+        }
+
+        usernames = Array(results).sorted()
+    }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if let url = library.selectedURL {
-                    VStack(spacing: 16) {
-                        VideoPlayer(player: AVPlayer(url: url))
-                            .frame(maxHeight: 360)
-                        Text(url.deletingPathExtension().lastPathComponent)
-                            .font(.headline)
-                        Button("العودة للمكتبة") { library.selectedURL = nil }
+        ZStack {
+            Color(red: 0.035, green: 0.025, blue: 0.07)
+                .ignoresSafeArea()
+
+            VStack(spacing: 20) {
+                VStack(spacing: 8) {
+                    Text("MN HUNTER")
+                        .font(.system(size: 34, weight: .black))
+                        .foregroundStyle(.purple)
+
+                    Text("TIKTOK USERNAME GENERATOR")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+                .padding(.top, 25)
+
+                VStack(alignment: .leading, spacing: 15) {
+                    Text("إعدادات الصيد")
+                        .foregroundStyle(.white)
+                        .font(.headline)
+
+                    HStack {
+                        Text("طول اليوزر")
+                        Spacer()
+                        Picker("الطول", selection: $length) {
+                            ForEach(3...5, id: \.self) {
+                                Text("\($0) أحرف").tag($0)
+                            }
+                        }
+                        .tint(.purple)
                     }
-                    .padding()
-                } else if library.items.isEmpty {
-                    ContentUnavailableView(
-                        "مكتبتك فارغة",
-                        systemImage: "play.rectangle",
-                        description: Text("استورد ملفات الفيديو أو الصوت لتشغيلها دون إنترنت.")
-                    )
-                } else {
-                    List(library.items) { item in
-                        Button {
-                            library.play(item)
-                        } label: {
-                            Label(item.name, systemImage: "play.circle")
+                    .foregroundStyle(.white)
+
+                    HStack {
+                        Text("عدد اليوزرات")
+                        Spacer()
+                        Picker("العدد", selection: $amount) {
+                            ForEach([10, 30, 50, 100], id: \.self) {
+                                Text("\($0)").tag($0)
+                            }
+                        }
+                        .tint(.purple)
+                    }
+                    .foregroundStyle(.white)
+
+                    Button(action: generate) {
+                        HStack {
+                            Image(systemName: "bolt.fill")
+                            Text("ابدأ التوليد")
+                        }
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(
+                            LinearGradient(
+                                colors: [.purple, .indigo],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 15))
+                    }
+                }
+                .padding()
+                .background(.white.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 20))
+
+                HStack {
+                    Text("النتائج")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+
+                    Spacer()
+
+                    Text("\(usernames.count) USERNAMES")
+                        .font(.caption)
+                        .foregroundStyle(.purple)
+                }
+
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(usernames, id: \.self) { name in
+                            HStack {
+                                Text("@\(name)")
+                                    .font(.system(.body, design: .monospaced))
+                                    .foregroundStyle(.white)
+
+                                Spacer()
+
+                                Button {
+                                    UIPasteboard.general.string = name
+                                    copied = name
+                                } label: {
+                                    Image(systemName:
+                                        copied == name
+                                        ? "checkmark.circle.fill"
+                                        : "doc.on.doc"
+                                    )
+                                    .foregroundStyle(.purple)
+                                    .font(.title3)
+                                }
+                            }
+                            .padding()
+                            .background(.white.opacity(0.07))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
                         }
                     }
                 }
+
+                Text("التوليد لا يؤكد توفر اليوزر. تحقق من توفره يدوياً في TikTok.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.45))
+                    .multilineTextAlignment(.center)
             }
-            .navigationTitle("MN ULTRA")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { importing = true } label: { Image(systemName: "plus") }
-                }
-            }
-            .fileImporter(
-                isPresented: $importing,
-                allowedContentTypes: [.movie, .video, .audio],
-                allowsMultipleSelection: true
-            ) { result in
-                if case .success(let urls) = result { library.importFiles(urls) }
-            }
+            .padding(.horizontal)
         }
+        .preferredColorScheme(.dark)
     }
 }
